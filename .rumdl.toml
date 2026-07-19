@@ -1,0 +1,18 @@
+[global]
+disable = ["MD013"]
+exclude = [".rumdl_cache/**", "**/.rumdl_cache/**"]
+flavor = "standard"
+respect-gitignore = true
+
+[MD003]
+style = "atx"
+
+[MD004]
+style = "dash"
+
+[MD048]
+style = "backtick"
+
+[MD051]
+anchor-style = "github"
+ignore-case = true

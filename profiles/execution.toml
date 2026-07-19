@@ -1,0 +1,5 @@
+name = "execution"
+description = "实施指南、流水账、当前状态和 roadmap。"
+document_types = ["work", "status", "roadmap"]
+directories = ["work", "status"]
+

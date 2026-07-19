@@ -1,0 +1,5 @@
+name = "core"
+description = "当前架构、稳定规范、决策、指南和参考文档。"
+document_types = ["architecture", "spec", "decision", "guide", "reference"]
+directories = ["architecture", "specs", "decisions", "guides", "reference"]
+

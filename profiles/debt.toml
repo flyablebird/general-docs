@@ -1,0 +1,5 @@
+name = "debt"
+description = "当前仍存在的技术债。"
+document_types = ["debt"]
+directories = ["debt"]
+
