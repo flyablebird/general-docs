@@ -21,6 +21,15 @@ def run_tool(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def run_installed(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(root / ".docctl/docctl.py"), *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def snapshot(root: Path) -> dict[str, bytes]:
     return {
         path.relative_to(root).as_posix(): path.read_bytes()
@@ -120,8 +129,65 @@ class DocctlTest(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(config.read_bytes(), original)
+        self.assertTrue((root / ".docctl/docctl.py").is_file())
         self.assertTrue((root / "docs/work/INDEX.md").is_file())
         self.assertTrue((root / "docs/debt/INDEX.md").is_file())
+
+    def test_init_uses_a_self_contained_hidden_bundle(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name) / "project"
+        (root / "templates").mkdir(parents=True)
+        existing = root / "templates/project-owned.txt"
+        existing.write_text("host project\n", encoding="utf-8")
+        initialized = subprocess.run(
+            [sys.executable, str(TOOL), "init", "--target", str(root), "--profile", "core"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(initialized.returncode, 0, initialized.stderr)
+        self.assertEqual(existing.read_text(encoding="utf-8"), "host project\n")
+        self.assertTrue((root / ".docctl/manifest.toml").is_file())
+        created = run_installed(root, "new", "architecture", "--title", "Parser")
+        self.assertEqual(created.returncode, 0, created.stderr)
+        checked = run_installed(root, "check")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        verified = run_installed(root, "verify")
+        self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
+
+    def test_installed_doctor_detects_bundle_asset_drift(self) -> None:
+        temporary, root = self.init_project("core")
+        self.addCleanup(temporary.cleanup)
+        manifest = root / ".docctl/manifest.toml"
+        manifest.write_text(
+            manifest.read_text(encoding="utf-8").replace(
+                '"templates/work.md"', '"templates/missing.md"'
+            ),
+            encoding="utf-8",
+        )
+        result = run_installed(root, "doctor")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("bundle asset is missing", result.stderr)
+
+    def test_init_rolls_back_after_existing_documents_fail_validation(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name) / "project"
+        architecture = root / "docs/architecture/bad.md"
+        architecture.parent.mkdir(parents=True)
+        architecture.write_text("# Existing Project Document\n", encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(TOOL), "init", "--target", str(root), "--profile", "core"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("initialization rolled back", result.stderr)
+        self.assertFalse((root / "docs-system.toml").exists())
+        self.assertFalse((root / ".docctl").exists())
+        self.assertEqual(architecture.read_text(encoding="utf-8"), "# Existing Project Document\n")
 
     def test_completed_work_requires_formalization_and_user_retirement(self) -> None:
         temporary, root = self.init_project("core,execution")
@@ -138,6 +204,37 @@ class DocctlTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("completed work must list Formal-Docs", result.stderr)
         self.assertIn("Retirement must be `user-decision`", result.stderr)
+
+    def test_completed_work_requires_a_managed_formal_document(self) -> None:
+        temporary, root = self.init_project("core,execution")
+        self.addCleanup(temporary.cleanup)
+        self.assertEqual(
+            run_tool(root, "new", "work", "--title", "Implement parser").returncode,
+            0,
+        )
+        self.assertEqual(
+            run_tool(root, "new", "architecture", "--title", "Parser").returncode,
+            0,
+        )
+        work = root / "docs/work/implement-parser.md"
+        content = work.read_text(encoding="utf-8")
+        content = content.replace("- Status: `draft`", "- Status: `completed`")
+        content = content.replace("- Formal-Docs: `none`", "- Formal-Docs: `docs/README.md`")
+        work.write_text(content, encoding="utf-8")
+        run_tool(root, "index")
+        invalid = run_tool(root, "check")
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertIn("Formal-Docs target is not a formal document", invalid.stderr)
+        work.write_text(
+            work.read_text(encoding="utf-8").replace(
+                "Formal-Docs: `docs/README.md`",
+                "Formal-Docs: `docs/architecture/parser.md`",
+            ),
+            encoding="utf-8",
+        )
+        run_tool(root, "index")
+        valid = run_tool(root, "check")
+        self.assertEqual(valid.returncode, 0, valid.stderr)
 
     def test_formal_document_must_not_depend_on_work(self) -> None:
         temporary, root = self.init_project("core,execution")
@@ -238,6 +335,105 @@ class DocctlTest(unittest.TestCase):
         self.assertIn("local link target does not exist", result.stderr)
         self.assertIn("heading fragment does not exist", result.stderr)
 
+    def test_four_backtick_fence_does_not_hide_following_links(self) -> None:
+        temporary, root = self.copy_fixture("rust-project")
+        self.addCleanup(temporary.cleanup)
+        readme = root / "README.md"
+        readme.write_text(
+            readme.read_text(encoding="utf-8")
+            + "\n````markdown\n```\n[Ignored](ignored.md)\n````\n"
+            + "[Missing](missing-after-fence.md)\n",
+            encoding="utf-8",
+        )
+        result = run_tool(root, "check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing-after-fence.md", result.stderr)
+        self.assertNotIn("ignored.md", result.stderr)
+
+    def test_fenced_headings_cannot_satisfy_document_schema(self) -> None:
+        temporary, root = self.copy_fixture("rust-project")
+        self.addCleanup(temporary.cleanup)
+        architecture = root / "docs/architecture/runtime.md"
+        architecture.write_text(
+            """# Runtime Architecture
+
+- Type: `architecture`
+- Status: `current`
+- Updated: `2026-07-20`
+- Owner: `runtime`
+
+````markdown
+## Purpose
+not a real section
+## Boundaries
+not a real section
+## Interfaces
+not a real section
+## Data Flow
+not a real section
+## Invariants
+not a real section
+## References
+not a real section
+````
+""",
+            encoding="utf-8",
+        )
+        result = run_tool(root, "check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing required section: Purpose", result.stderr)
+
+    def test_format_paths_cannot_escape_the_repository(self) -> None:
+        temporary, root = self.copy_fixture("cpp-project")
+        self.addCleanup(temporary.cleanup)
+        outside = root.parent / "outside.md"
+        outside.write_text("# Outside   \n", encoding="utf-8")
+        config = root / "docs-system.toml"
+        config.write_text(
+            config.read_text(encoding="utf-8").replace(
+                'paths = ["README.md", "docs"]', 'paths = ["../outside.md"]'
+            ),
+            encoding="utf-8",
+        )
+        before = outside.read_bytes()
+        result = run_tool(root, "format")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("format.paths must be a repository-relative path", result.stderr)
+        self.assertEqual(outside.read_bytes(), before)
+
+    def test_format_paths_reject_symlinks_outside_the_repository(self) -> None:
+        temporary, root = self.copy_fixture("cpp-project")
+        self.addCleanup(temporary.cleanup)
+        outside = root.parent / "outside"
+        outside.mkdir()
+        (root / "outside-link").symlink_to(outside, target_is_directory=True)
+        config = root / "docs-system.toml"
+        config.write_text(
+            config.read_text(encoding="utf-8").replace(
+                'paths = ["README.md", "docs"]', 'paths = ["outside-link"]'
+            ),
+            encoding="utf-8",
+        )
+        result = run_tool(root, "format")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("format.paths resolves outside the repository", result.stderr)
+
+    def test_generated_index_escapes_titles_and_paths(self) -> None:
+        temporary, root = self.init_project("core")
+        self.addCleanup(temporary.cleanup)
+        created = run_tool(root, "new", "decision", "--title", "A | B ] Choice")
+        self.assertEqual(created.returncode, 0, created.stderr)
+        original = root / "docs/decisions/ADR-0001-a-b-choice.md"
+        renamed = root / "docs/decisions/ADR-0001-a choice (final).md"
+        original.rename(renamed)
+        indexed = run_tool(root, "index")
+        self.assertEqual(indexed.returncode, 0, indexed.stderr)
+        content = (root / "docs/decisions/INDEX.md").read_text(encoding="utf-8")
+        self.assertIn(r"A \| B \] Choice", content)
+        self.assertIn("ADR-0001-a%20choice%20%28final%29.md", content)
+        checked = run_tool(root, "check")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
     def test_new_status_receives_a_valid_stable_id(self) -> None:
         temporary, root = self.init_project("execution")
         self.addCleanup(temporary.cleanup)
@@ -254,7 +450,7 @@ class DocctlTest(unittest.TestCase):
         config = root / "docs-system.toml"
         config.write_text(
             config.read_text(encoding="utf-8").replace(
-                'tool_version = "0.1.0"', 'tool_version = "9.0.0"'
+                'tool_version = "0.2.0"', 'tool_version = "9.0.0"'
             ),
             encoding="utf-8",
         )

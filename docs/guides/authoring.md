@@ -12,24 +12,24 @@
 ## Prerequisites
 
 项目已经完成 [General Docs 接入](../adoption.md)，并能通过
-`python3 scripts/docctl.py doctor` 检查 Python、rumdl、配置和缓存忽略规则。
+`python3 .docctl/docctl.py doctor` 检查 Python、rumdl、配置和缓存忽略规则。
 
 ## Procedure
 
 先判断内容归属：当前边界进入 architecture，稳定契约进入 specs 或 reference，设计理由进入
 decision，操作步骤进入 guide，实施计划与流水账进入 work，当前妥协进入 debt。
 
-使用 `python3 scripts/docctl.py new <type> --title "..."` 创建受管文档。填写元数据和模板必需
+使用 `python3 .docctl/docctl.py new <type> --title "..."` 创建受管文档。填写元数据和模板必需
 章节；完成开发时同步正式文档、更新 work 的验证和形式化信息，但不要替用户删除 work。
 
-修改 ADR、work 或 debt 后运行 `python3 scripts/docctl.py index` 更新派生索引。
+修改 ADR、work 或 debt 后运行 `python3 .docctl/docctl.py index` 更新派生索引。
 
 ## Verification
 
 运行：
 
 ```bash
-python3 scripts/docctl.py verify
+python3 .docctl/docctl.py verify
 ```
 
 该命令必须同时通过结构检查、`rumdl fmt --check` 和 `rumdl check`。

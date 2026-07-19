@@ -6,6 +6,6 @@
 完成修改前运行：
 
 ```bash
-python3 scripts/docctl.py index
-python3 scripts/docctl.py verify
+python3 .docctl/docctl.py index
+python3 .docctl/docctl.py verify
 ```

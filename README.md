@@ -17,11 +17,12 @@ python3 scripts/docctl.py init \
   --profile core,execution
 ```
 
-进入目标项目后执行：
+初始化器把完整工具 bundle 安装到目标项目的 `.docctl/`，不会占用宿主项目的 `templates`、
+`profiles` 或 `scripts`。进入目标项目后执行：
 
 ```bash
-python3 scripts/docctl.py index
-python3 scripts/docctl.py verify
+python3 .docctl/docctl.py index
+python3 .docctl/docctl.py verify
 ```
 
 完整设计和接入说明见[文档入口](docs/README.md)。

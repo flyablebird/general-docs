@@ -1,9 +1,10 @@
 schema_version = 1
-tool_version = "0.1.0"
+tool_version = "0.2.0"
 docs_root = "docs"
 mode = "enforced"
 profiles = ["core"]
 rumdl_min_version = "0.2.37"
+rumdl_command = "rumdl"
 
 [format]
 paths = ["README.md", "docs"]
@@ -11,4 +12,3 @@ paths = ["README.md", "docs"]
 [report]
 max_document_lines = 500
 stale_work_days = 90
-

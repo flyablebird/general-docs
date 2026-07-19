@@ -1,14 +1,14 @@
 schema_version = 1
-tool_version = "0.1.0"
+tool_version = "0.2.0"
 docs_root = "docs"
 mode = "enforced"
-profiles = ["core"]
+profiles = ["core", "execution"]
 rumdl_min_version = "0.2.37"
+rumdl_command = "rumdl"
 
 [format]
-paths = ["README.md", "AGENTS.md", "docs", "templates"]
+paths = ["README.md", "AGENTS.md", "docs", ".docctl/templates"]
 
 [report]
 max_document_lines = 500
 stale_work_days = 90
-

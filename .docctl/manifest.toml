@@ -1,0 +1,19 @@
+bundle_version = 1
+tool_version = "0.2.0"
+
+files = [
+  "docctl.py",
+  "profiles/core.toml",
+  "profiles/debt.toml",
+  "profiles/execution.toml",
+  "templates/AGENTS.snippet.md",
+  "templates/architecture.md",
+  "templates/debt.md",
+  "templates/decision.md",
+  "templates/guide.md",
+  "templates/reference.md",
+  "templates/roadmap.md",
+  "templates/spec.md",
+  "templates/status.md",
+  "templates/work.md",
+]
